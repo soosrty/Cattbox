@@ -1,0 +1,40 @@
+name: build-ios-core
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-ios-core.yml'
+      - 'core/**'
+
+jobs:
+  core:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Build mihomo core for iOS arm64 (c-archive)
+        working-directory: core
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          CLANG=$(xcrun --sdk iphoneos --find clang)
+          export GOOS=ios GOARCH=arm64 CGO_ENABLED=1
+          export CC="$CLANG -arch arm64 -isysroot $SDK -miphoneos-version-min=15.0"
+          export CGO_CFLAGS="-isysroot $SDK -miphoneos-version-min=15.0"
+          export CGO_LDFLAGS="-isysroot $SDK -miphoneos-version-min=15.0"
+          go build -trimpath -buildmode=c-archive \
+            -tags "with_gvisor,with_low_memory" \
+            -o libmeta.a .
+          ls -lh libmeta.a libmeta.h
+          file libmeta.a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmeta-ios-arm64
+          path: |
+            core/libmeta.a
+            core/libmeta.h
