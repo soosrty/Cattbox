@@ -2,6 +2,10 @@ name: ci-test
 on: workflow_dispatch
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15, macos-14, macos-13]
+    runs-on: ${{ matrix.os }}
     steps:
-      - run: echo hello
+      - run: echo hello from ${{ matrix.os }} && sw_vers
