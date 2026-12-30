@@ -1,0 +1,51 @@
+workflows:
+  ios-app:
+    name: Cattbox iOS app (unsigned)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.50.1
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Generate iOS project
+        script: |
+          flutter config --no-enable-swift-package-manager
+          flutter create --platforms=ios --org com.cattbox --project-name bett_box .
+          sed -i '' "s/platform :ios, '[^']*'/platform :ios, '16.0'/" ios/Podfile || true
+      - name: Pub get
+        script: flutter pub get
+      - name: Build iOS (no codesign)
+        script: flutter build ios --release --no-codesign --dart-define=APP_STANDARD=true
+      - name: Package unsigned IPA
+        script: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry Cattbox-unsigned.ipa Payload
+          ls -lh Cattbox-unsigned.ipa
+    artifacts:
+      - Cattbox-unsigned.ipa
+
+  ios-core:
+    name: Cattbox iOS core (libmeta.a)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install Go
+        script: |
+          brew install go || true
+          go version
+      - name: Build mihomo core for iOS arm64 (c-archive)
+        script: |
+          cd core
+          git submodule update --init --recursive || true
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          export GOOS=ios GOARCH=arm64 CGO_ENABLED=1
+          export CC="$(xcrun --sdk iphoneos --find clang) -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0"
+          go build -tags "with_gvisor,with_low_memory" -buildmode=c-archive -o ../libmeta.a .
+          ls -lh ../libmeta.a ../libmeta.h
+    artifacts:
+      - libmeta.a
+      - libmeta.h
